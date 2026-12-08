@@ -82,9 +82,19 @@ select = ["E", "F", "B", "I"]
 ignore = []
 unfixable = ["B"]
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# enables all strictness options: strict_config, strict_markers,
+# strict_xfail and strict_parametrization_ids (as of pytest 9.2);
+# note that future pytest versions may add further options
+strict = true
+# importlib mode: test modules do not need unique names
+# or __init__.py files in the tests/ directory tree
+addopts = ["--import-mode=importlib"]
+
 [tool.mypy]
 python_version = "3.13"
-files = ["src/cubitools"]
+files = ["src/cubitools", "tests"]
 mypy_path = "src"
 # scripts not (yet) maintained as part of the package
 exclude = [

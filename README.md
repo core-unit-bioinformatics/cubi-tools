@@ -84,11 +84,11 @@ Ruff is part of the `cubi-tools-dev` environment and reads its settings from the
 repository root directory:
 
 1. Sort the imports (`ruff format` does not sort imports):
-    - `ruff check --select I --fix src/`
+    - `ruff check --select I --fix src/ tests/`
 2. Format the source code:
-    - `ruff format src/`
+    - `ruff format src/ tests/`
 3. Optional: check whether all files are formatted without changing them:
-    - `ruff format --check src/`
+    - `ruff format --check src/ tests/`
 
 ## Linting Python code with Ruff and Pylint
 
@@ -99,10 +99,10 @@ not cover: duplicate code and circular imports. Run the following commands from 
 repository root directory:
 
 1. Lint the source code with Ruff:
-    - `ruff check src/`
+    - `ruff check src/ tests/`
 2. Optional: let Ruff fix the findings that can be fixed automatically
 (findings of the `B` rules always need to be fixed manually):
-    - `ruff check --fix src/`
+    - `ruff check --fix src/ tests/`
 3. Check for duplicate code and circular imports with Pylint. Pylint must
 analyze the whole package in one run to detect these, so do not run it on
 single files:
@@ -112,7 +112,7 @@ single files:
 
 Mypy is part of the `cubi-tools-dev` environment and reads its settings from the
 `[tool.mypy]` section in `pyproject.toml`. The configuration already specifies which
-files to check (`src/cubitools`) and excludes the scripts that are not (yet)
+files to check (`src/cubitools` and `tests`) and excludes the scripts that are not (yet)
 maintained as part of the package (`cluster_info.py`, `update_metadata.py` and
 `update_workflow.py`). Run the following commands from the repository root directory:
 
@@ -121,6 +121,25 @@ listed in `pyproject.toml`):
     - `mypy`
 2. Optional: type check only a single file, e.g., while working on it:
     - `mypy src/cubitools/cli/arch.py`
+
+## Testing Python code with pytest and Hypothesis
+
+Pytest and Hypothesis are part of the `cubi-tools-dev` environment; pytest reads its
+settings from the `[tool.pytest.ini_options]` section in `pyproject.toml`. The tests
+are located in the `tests/` directory, which mirrors the structure of the package
+in `src/cubitools/` (e.g., the tests for `src/cubitools/commons/utils_cls/filesize.py`
+are in `tests/commons/utils_cls/test_filesize.py`). Hypothesis is used for
+property-based tests, i.e., tests that check a property of a function for many
+automatically generated inputs. The tests run against the installed package, so
+install it in editable mode first. Run the following commands from the repository
+root directory:
+
+1. Install the package in editable mode (only required once):
+    - `pip install --no-deps -e .`
+2. Run all tests:
+    - `pytest`
+3. Optional: run only the tests of a single file, e.g., while working on it:
+    - `pytest tests/commons/utils_cls/test_filesize.py`
 
 
 # Citation
