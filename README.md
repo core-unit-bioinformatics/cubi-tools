@@ -108,6 +108,20 @@ analyze the whole package in one run to detect these, so do not run it on
 single files:
     - `pylint src/cubitools/`
 
+## Type checking Python code with mypy
+
+Mypy is part of the `cubi-tools-dev` environment and reads its settings from the
+`[tool.mypy]` section in `pyproject.toml`. The configuration already specifies which
+files to check (`src/cubitools`) and excludes the scripts that are not (yet)
+maintained as part of the package (`cluster_info.py`, `update_metadata.py` and
+`update_workflow.py`). Run the following commands from the repository root directory:
+
+1. Type check the source code (without arguments, mypy uses the files
+listed in `pyproject.toml`):
+    - `mypy`
+2. Optional: type check only a single file, e.g., while working on it:
+    - `mypy src/cubitools/cli/arch.py`
+
 
 # Citation
 
