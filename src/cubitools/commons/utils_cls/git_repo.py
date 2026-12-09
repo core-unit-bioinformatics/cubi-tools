@@ -198,7 +198,7 @@ class GitRepository:
         high_prio_remote = []
         set_remotes = dict()
 
-        for remote, account in zip(remotes, remote_accounts):
+        for remote, account in zip(remotes, remote_accounts, strict=True):
             remote_url = self._build_git_remote_url(remote, account)
             if self.active_remotes is not None:
                 try:
@@ -206,14 +206,16 @@ class GitRepository:
                     active_remote_url = self.active_remotes[remote.name]
                     if active_remote_url == remote_url:
                         self.logger.debug(
-                            f"Remote '{remote.name}' already set for repo: {self.repo_name}"
+                            f"Remote '{remote.name}' already set for repo: "
+                            f"{self.repo_name}"
                         )
                         set_remotes[remote.name] = remote_url
                         # fix: add to priority remote if applicable
                         if remote.priority > 0:
                             self.logger.debug(
-                                f"Remote '{remote.name}' is high priority for repo {self.repo_name} "
-                                "- adding to list of candidates for 'all' remote"
+                                f"Remote '{remote.name}' is high priority for repo "
+                                f"{self.repo_name} - adding to list of candidates "
+                                "for 'all' remote"
                             )
                             high_prio_remote.append(remote)
                             high_prio_remote.append(remote_url)
