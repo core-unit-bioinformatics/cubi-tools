@@ -134,8 +134,8 @@ class GitRepository:
         srv = remote.server
         hdl = account.handle
         if self.server_namespaces is not None and srv in self.server_namespaces:
-            namespaces = self.server_namespaces[srv]
-            namespaces = "/".join(namespaces)
+            namespaces_parts = self.server_namespaces[srv]
+            namespaces = "/".join(namespaces_parts)
             assert len(namespaces) > 0, f"{self.server_namespaces}"
             remote_url = f"git@{srv}:{hdl}/{namespaces}/{self.repo_name}.git"
         else:
@@ -195,7 +195,8 @@ class GitRepository:
 
         remotes = self.git_preset.remotes
         remote_accounts = self.git_preset.remote_handles
-        high_prio_remote = []
+        # pairs of high-priority remote and its remote URL
+        high_prio_remotes: list[tuple[GitConfigRemote, str]] = []
         set_remotes = dict()
 
         for remote, account in zip(remotes, remote_accounts, strict=True):
@@ -217,8 +218,7 @@ class GitRepository:
                                 f"{self.repo_name} - adding to list of candidates "
                                 "for 'all' remote"
                             )
-                            high_prio_remote.append(remote)
-                            high_prio_remote.append(remote_url)
+                            high_prio_remotes.append((remote, remote_url))
                         continue
                     else:
                         self._remove_remote(remote.name)
@@ -229,8 +229,7 @@ class GitRepository:
             self.git_exec.run(["remote", "add", remote.name, remote_url])
             set_remotes[remote.name] = remote_url
             if remote.priority > 0:
-                high_prio_remote.append(remote)
-                high_prio_remote.append(remote_url)
+                high_prio_remotes.append((remote, remote_url))
 
         if self.active_remotes is not None:
             for active_remote_name in self.active_remotes.keys():
@@ -238,16 +237,13 @@ class GitRepository:
                     self._remove_remote(active_remote_name)
 
         if len(set_remotes) > 1:
-            # the following is non-obious and a candidate for improving
-            # the code: it's 2 (and not 1) because the high-priority
-            # remote is stored as a pair of remote and remote_url
-            if len(high_prio_remote) != 2:
+            if len(high_prio_remotes) != 1:
                 n_remotes = len(set_remotes)
                 err_msg = (
                     f"Set {n_remotes} remotes for repo {self.local_path}, triggering "
-                    "creation of virtual 'all' push target, but more than one "
+                    "creation of virtual 'all' push target, but not exactly one "
                     "high priority remote is configured for git preset "
-                    f"{self.git_preset.name}: {high_prio_remote}"
+                    f"{self.git_preset.name}: {high_prio_remotes}"
                 )
                 self.logger.error(err_msg)
                 raise RuntimeError(err_msg)
@@ -255,7 +251,8 @@ class GitRepository:
             # note that a repeated call to git_repo.norm() will first
             # delete the 'all' remote and then re-create it (if applicable),
             # no need to check if it already exists
-            self._set_all_target(high_prio_remote[0], high_prio_remote[1], set_remotes)
+            prio_remote, prio_remote_url = high_prio_remotes[0]
+            self._set_all_target(prio_remote, prio_remote_url, set_remotes)
         return None
 
     def _set_all_target(
