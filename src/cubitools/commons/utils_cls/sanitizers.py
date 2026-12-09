@@ -49,15 +49,15 @@ class UserAnswer(Sanitizer):
         return None
 
     def validate(self, user_input: str) -> str:
-        norm_input = user_input.lower()
-        fail = self.regexp.match(norm_input) is None
+        norm_input = user_input.lower().strip()
+        fail = self.regexp.fullmatch(norm_input) is None
         if fail:
             self.fail(norm_input)
         return norm_input
 
     def is_positive(self, user_input: str) -> bool:
-        _ = self.validate(user_input)
-        answer = bool(YesOrNo[user_input].value)
+        norm_input = self.validate(user_input)
+        answer = bool(YesOrNo[norm_input].value)
         return answer
 
     def is_negative(self, user_input: str) -> bool:

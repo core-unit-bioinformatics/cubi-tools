@@ -99,27 +99,33 @@ def test_user_answer_validate_ignores_case(answer: str, upper_mask: list[bool]) 
     assert UserAnswer().validate(mixed) == answer
 
 
-@hyp.given(hyp_strat.text().filter(lambda s: not s.lower().startswith(("y", "n"))))
+@hyp.given(
+    hyp_strat.text().filter(lambda s: s.lower().strip() not in YesOrNo.__members__)
+)
 def test_user_answer_rejects_other_input(text: str) -> None:
-    """Input that does not start like a yes/no answer raises a ValueError."""
+    """Input that is not a yes/no answer raises a ValueError."""
     with pytest.raises(ValueError):
         UserAnswer().validate(text)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="is_positive() looks up the answer without lower-casing it first",
-)
 def test_user_answer_is_positive_ignores_case() -> None:
     """Upper-case answers are accepted by validate() and should be evaluated."""
     assert UserAnswer().is_positive("YES")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="validate() only checks the prefix, e.g. 'yesterday' matches 'y'",
-)
 def test_user_answer_rejects_words_starting_with_answer() -> None:
     """Words that merely start with a yes/no answer should be rejected."""
     with pytest.raises(ValueError):
         UserAnswer().validate("yesterday")
+
+
+@pytest.mark.parametrize(
+    ("answer", "positive"),
+    [("yes\n", True), (" y", True), ("n\n", False), ("No ", False)],
+)
+def test_user_answer_ignores_surrounding_whitespace(
+    answer: str, positive: bool
+) -> None:
+    """Leading or trailing whitespace, incl. newlines, is stripped from answers."""
+    assert UserAnswer().validate(answer) == answer.lower().strip()
+    assert UserAnswer().is_positive(answer) is positive
