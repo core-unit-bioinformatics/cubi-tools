@@ -1,7 +1,5 @@
-import collections
 import dataclasses as dcl
 import logging
-import pathlib
 import sys
 import typing
 
@@ -55,3 +53,25 @@ if __debug_run__:
 else:
     __STRUCT_INIT_LOG_HANDLER.setLevel(logging.WARNING)
 __STRUCT_INIT_LOG_HANDLER.setFormatter(__STRUCT_INIT_LOG_FMT)
+
+
+def get_struct_init_logger(module_name: str) -> logging.Logger:
+    """Get a logger for use while the env and config objects are being built.
+    So this is a mere convenience function to support proper logging
+    while the overall execution environment of the CUBI Tools is still
+    being created.
+
+    Only for cubitools.commons.env and cubitools.commons.config, see the
+    explanation above; all other modules use the regular CubiToolsLogger.
+
+    Args:
+        module_name: name of the calling module, i.e. __name__
+
+    Returns:
+        logging.Logger: logger writing to stderr via the struct-init handler
+    """
+    logger = logging.getLogger(f"STRUCTINIT::{module_name}")
+    if __STRUCT_INIT_LOG_HANDLER not in logger.handlers:
+        logger.addHandler(__STRUCT_INIT_LOG_HANDLER)
+    logger.setLevel(logging.DEBUG if __debug_run__ else logging.WARNING)
+    return logger

@@ -6,8 +6,8 @@ import typing as typ
 import tomlkit
 
 import cubitools.commons.utils_func.payloads as ctpl
-from cubitools import __debug_run__, __package__, __version__
-from cubitools.commons.constants import __STRUCT_INIT_LOG_HANDLER
+from cubitools import __package__, __version__
+from cubitools.commons.constants import get_struct_init_logger
 from cubitools.commons.env import CUBITOOLS_ENVIRONMENT as CT_ENV
 from cubitools.commons.utils_cls.git_config import (
     GitConfigAccountOrg,
@@ -19,14 +19,7 @@ from cubitools.commons.utils_cls.git_config import (
 if typ.TYPE_CHECKING:
     from cubitools.commons.utils_cls.logging import CubiToolsLogger
 
-# see explanation in commons::constants.py
-LOGGER_NAME = f"STRUCTINIT::{__name__}"
-LOGGER = logging.getLogger(LOGGER_NAME)
-LOGGER.addHandler(__STRUCT_INIT_LOG_HANDLER)
-if __debug_run__:
-    LOGGER.setLevel(logging.DEBUG)
-else:
-    LOGGER.setLevel(logging.WARNING)
+LOGGER = get_struct_init_logger(__name__)
 
 
 class CubiToolsConfig:

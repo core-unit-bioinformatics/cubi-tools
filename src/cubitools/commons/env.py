@@ -8,18 +8,11 @@ import typing as typ
 
 import tomlkit
 
-from cubitools import __debug_run__
-from cubitools.commons.constants import __STRUCT_INIT_LOG_HANDLER
 from cubitools.commons.constants import CUBITOOLS_CONSTANTS as CT_CONST
+from cubitools.commons.constants import get_struct_init_logger
 
 # see explanation in commons::constants.py
-LOGGER_NAME = f"STRUCTINIT::{__name__}"
-LOGGER = logging.getLogger(LOGGER_NAME)
-LOGGER.addHandler(__STRUCT_INIT_LOG_HANDLER)
-if __debug_run__:
-    LOGGER.setLevel(logging.DEBUG)
-else:
-    LOGGER.setLevel(logging.WARNING)
+LOGGER = get_struct_init_logger(__name__)
 
 
 @dcl.dataclass(frozen=True)
