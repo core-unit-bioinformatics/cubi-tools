@@ -33,7 +33,8 @@ From: python:3.13-slim
     # with stow v2.4+ /// check here that we have that version
     installed=$(stow --version | awk '/version/ {print $NF; exit}')
 
-    if [[ $(printf '%s\n' "$installed" "2.4.0" | sort -V | head -n1) != "2.4.0" ]]; then
+    # NB: %post runs with /bin/sh (dash on Debian), which does not support [[ ]]
+    if [ "$(printf '%s\n' "$installed" "2.4.0" | sort -V | head -n1)" != "2.4.0" ]; then
         echo "stow 2.4+ required, found $installed" >&2
         exit 1
     fi
@@ -56,6 +57,22 @@ From: python:3.13-slim
 
     # Install cubitools
     pip install .
+
+    # Run the test suite against the installed package (not against src/).
+    # pytest and hypothesis are installed into a throwaway virtual environment
+    # that can see the installed cubitools, so they do not end up in the image.
+    # Releases created before the test suite was added have no tests/ folder.
+    if [ -d tests ]; then
+        python -m venv --system-site-packages /tmp/cubitools-testenv
+        /tmp/cubitools-testenv/bin/pip install "pytest>=9,<10" "hypothesis>=6,<7"
+        if ! /tmp/cubitools-testenv/bin/python -m pytest -p no:cacheprovider tests/; then
+            echo "cubitools test suite failed for $LATEST_TAG" >&2
+            exit 1
+        fi
+        rm -rf /tmp/cubitools-testenv
+    else
+        echo "No tests/ folder in $LATEST_TAG - skipping the test suite" >&2
+    fi
 
     # Clean up build artifacts
     rm -rf /tmp/cubi-tools
