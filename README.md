@@ -130,8 +130,11 @@ are located in the `tests/` directory, which mirrors the structure of the packag
 in `src/cubitools/` (e.g., the tests for `src/cubitools/commons/utils_cls/filesize.py`
 are in `tests/commons/utils_cls/test_filesize.py`). Hypothesis is used for
 property-based tests, i.e., tests that check a property of a function for many
-automatically generated inputs. The tests run against the installed package, so
-install it in editable mode first. Run the following commands from the repository
+automatically generated inputs. Tests that need the CUBI-Tools config never use the
+config in your home directory: `tests/conftest.py` redirects all CUBI-Tools
+directories to `/tmp/cubi-tools-testing`, writes test config files there and
+deletes the directory after the test run. The tests run against the installed
+package, so install it in editable mode first. Run the following commands from the repository
 root directory:
 
 1. Install the package in editable mode (only required once):
