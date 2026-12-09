@@ -23,6 +23,8 @@ CHECKSUMS = pytest.mark.parametrize(
     ids=["md5", "sha256", "all"],
 )
 INPUT_TYPE = pytest.mark.parametrize("as_iterator", [False, True], ids=["list", "iter"])
+# poll the worker results more often than the default of 1 s to keep the tests fast
+T_SLEEP = 0.01
 
 
 def as_input(files: list[File], as_iterator: bool) -> colabc.Iterable[File]:
@@ -44,7 +46,7 @@ def test_empty_input(jobs: int, as_iterator: bool) -> None:
     """Without files, there is nothing to compute."""
     with pytest.raises(RuntimeError, match="No checksums to compute"):
         add_checksums_to_files(
-            as_input([], as_iterator), [Checksum.md5], jobs, MOCK_LOGGER
+            as_input([], as_iterator), [Checksum.md5], jobs, MOCK_LOGGER, T_SLEEP
         )
 
 
@@ -59,7 +61,9 @@ def test_checksums_match_hashlib(
 ) -> None:
     """All requested checksums are set and match the hashlib results."""
     files = [File(abs_path=path) for path in text_files]
-    add_checksums_to_files(as_input(files, as_iterator), checksums, jobs, MOCK_LOGGER)
+    add_checksums_to_files(
+        as_input(files, as_iterator), checksums, jobs, MOCK_LOGGER, T_SLEEP
+    )
 
     for file, path in zip(files, text_files, strict=True):
         content = path.read_bytes()
@@ -77,5 +81,5 @@ def test_file_content_differs(text_files: list[pl.Path], jobs: int) -> None:
     """Files with different content get different checksums."""
     text_files[1].write_text(text_files[0].read_text() + "x")
     files = [File(abs_path=path) for path in text_files[:2]]
-    add_checksums_to_files(files, [Checksum.sha256], jobs, MOCK_LOGGER)
+    add_checksums_to_files(files, [Checksum.sha256], jobs, MOCK_LOGGER, T_SLEEP)
     assert files[0].sha256 != files[1].sha256

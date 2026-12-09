@@ -77,7 +77,9 @@ def add_checksums_to_files(
     checksums: list[Checksum],
     jobs: int,
     logger: CubiToolsLogger | MockLogger,
+    t_sleep: float = 1.0,
 ) -> None:
+    assert t_sleep > 0, f"Sleep time must be positive: {t_sleep}"
     sync_man = mp.Manager()
     sendq = sync_man.Queue()
     recvq = sync_man.Queue()
@@ -148,7 +150,7 @@ def add_checksums_to_files(
             if any(p.is_alive() for p in workers):
                 # this is fine, computing checksums
                 # can take a while...
-                time.sleep(1)
+                time.sleep(t_sleep)
                 continue
             else:
                 warn_msg = (
