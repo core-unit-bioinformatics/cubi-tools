@@ -1,5 +1,4 @@
 import importlib.metadata as impmd
-import logging
 import os
 import pathlib as pl
 import sys

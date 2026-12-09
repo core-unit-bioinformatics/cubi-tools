@@ -43,8 +43,9 @@ class IOPath:
             err_msg = (
                 f"Output path prefix points to existing directory: {path} --- "
                 "An output path prefix specifies a file prefix for output files. "
-                "It must thus be a combination of a directory plus a prefix or simply "
-                "a prefix, which implies a file creation in the current working directory."
+                "It must thus be a combination of a directory plus a prefix or "
+                "simply a prefix, which implies a file creation in the current "
+                "working directory."
             )
             raise argp.ArgumentTypeError(err_msg)
         return p

@@ -389,7 +389,7 @@ class File:
 
         known_checksums = ChecksumLength.get_length_order()
 
-        for length, name in known_checksums:
+        for _, name in known_checksums:
             try:
                 checksum = getattr(self, name)
             except AttributeError:
