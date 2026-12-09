@@ -213,9 +213,9 @@ class FileCollector:
             list[File]: A list of File objects representing the collected files.
         """
 
-        max_file_size = 0
-        min_file_size = sys.maxsize
-        total_file_size = 0
+        track_max_file_size = 0
+        track_min_file_size = sys.maxsize
+        track_total_file_size = 0
         collected_files = []
         skipped_files = []
         for toplevel, subdirs, filenames in os.walk(
@@ -243,17 +243,17 @@ class FileCollector:
                 if not fobj.is_readable:
                     skipped_files.append((fobj, "NOT-READABLE"))
                     continue
-                max_file_size = max(max_file_size, fobj.size)
-                min_file_size = min(min_file_size, fobj.size)
-                total_file_size += fobj.size
+                track_max_file_size = max(track_max_file_size, fobj.size)
+                track_min_file_size = min(track_min_file_size, fobj.size)
+                track_total_file_size += fobj.size
                 collected_files.append(fobj)
         num_files = len(collected_files)
         if num_files == 0:
             min_file_size = FileSize(0)
         else:
-            min_file_size = FileSize(min_file_size)
-        max_file_size = FileSize(max_file_size)
-        total_file_size = FileSize(total_file_size)
+            min_file_size = FileSize(track_min_file_size)
+        max_file_size = FileSize(track_max_file_size)
+        total_file_size = FileSize(track_total_file_size)
 
         self.walked_dirs[root_dir] = FileSizeStats(
             num_files, total_file_size, min_file_size, max_file_size
