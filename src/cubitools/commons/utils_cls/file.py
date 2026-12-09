@@ -195,8 +195,12 @@ class File:
                     LOGGER.warning(warn_msg)
                     lcp = self._find_longest_common_prefix()
                     self.rel_base = lcp
-                    self.rel_path = self.abs_path.relative_to(self.rel_base)
-                    assert self.rel_base.joinpath(self.rel_path) == self.abs_path, (
+                    # the following: calm down mypy, would otherwise read the
+                    # property self.rel_path, which can be None, but not in
+                    # the case below
+                    rel_path = self.abs_path.relative_to(self.rel_base)
+                    self.rel_path = rel_path
+                    assert self.rel_base.joinpath(rel_path) == self.abs_path, (
                         self.__str__()
                     )
         except TypeError:

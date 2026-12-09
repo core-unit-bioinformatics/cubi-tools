@@ -9,7 +9,6 @@ import cubitools.cli.subparsers as subcmd
 from cubitools import __cubitools__, __prog__, __usage__, __version__
 from cubitools.commons.utils_cls.logging import CubiToolsLogger
 
-
 # this is not populated at the moment and
 # kept as an additonal reminder to implement
 # a proper cleanup registry. See gh#66
@@ -83,7 +82,7 @@ def setup_cli_parser() -> argp.ArgumentParser:
         subparser_help += f"{cmd_name} - {cmd_desc}\n"
     subparser_help += "\n"
 
-    setattr(subparsers, "help", subparser_help)
+    subparsers.help = subparser_help
 
     return parser
 

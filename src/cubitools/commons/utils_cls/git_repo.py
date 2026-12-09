@@ -115,7 +115,8 @@ class GitRepository:
 
         if auth_type == GitAuth.https:
             self.logger.warning(
-                f"Remote URL uses HTTPS authentication, which is discouraged for development work: {remote_url}"
+                "Remote URL uses HTTPS authentication, "
+                f"which is discouraged for development work: {remote_url}"
             )
 
         return server, handle, namespaces, repo_name
@@ -149,7 +150,7 @@ class GitRepository:
         self.git_exec.run(["config", "user.email", f'"{self.user_email}"'])
         if not self.git_exec.dry_run:
             assert self.local_path.joinpath(".git").is_dir()
-        self.logger.debug(f"Setting git user config - done")
+        self.logger.debug("Setting git user config - done")
         return None
 
     def _remove_remote(self, remote_name: str) -> None:
@@ -304,7 +305,7 @@ class GitRepository:
             self.is_git_repo = True
             self.active_remotes, self.server_namespaces = self._parse_remotes()
 
-        self.logger.debug(f"Initializing new repo - done")
+        self.logger.debug("Initializing new repo - done")
         return None
 
     def norm_repo(self) -> None:
@@ -358,5 +359,5 @@ class GitRepository:
             self.is_git_repo = True
             self.norm_repo()
 
-        self.logger.debug(f"Cloning of repo - done")
+        self.logger.debug("Cloning of repo - done")
         return None

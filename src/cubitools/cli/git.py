@@ -1,7 +1,4 @@
 import argparse as argp
-import collections as col
-import pathlib as pl
-import subprocess as sp
 import sys
 
 import cubitools.commons.utils_cls.logging as ctlog
@@ -64,8 +61,10 @@ def get_subcommand_parser(
         default=None,
         dest="clone",
         help=(
-            "Full (remote) git path to clone in the form of: git@<remote>:<user-or-org>/<repo>.git "
-            "Example: auto_git.py --clone git@github.com:core-unit-bioinformatics/cubi-tools.git"
+            "Full (remote) git path to clone in the form of: "
+            "git@<remote>:<user-or-org>/<repo>.git --- "
+            "Example: auto_git.py --clone "
+            "git@github.com:core-unit-bioinformatics/cubi-tools.git"
         ),
     )
 
