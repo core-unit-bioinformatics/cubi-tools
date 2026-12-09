@@ -2,9 +2,9 @@
 
 import re
 
+import hypothesis as hyp
+import hypothesis.strategies as hyp_strat
 import pytest
-from hypothesis import assume, given
-from hypothesis import strategies as st
 
 from cubitools.commons.utils_cls.sanitizers import (
     CommaListSanitizer,
@@ -15,42 +15,42 @@ from cubitools.commons.utils_cls.sanitizers import (
 )
 
 LOWER_WORD = r"^[a-z]+$"
-LOWER_WORDS = st.from_regex(r"[a-z]+", fullmatch=True)
+LOWER_WORDS = hyp_strat.from_regex(r"[a-z]+", fullmatch=True)
 POSITIVE = [name for name, member in YesOrNo.__members__.items() if member.value]
 NEGATIVE = [name for name, member in YesOrNo.__members__.items() if not member.value]
 
 
-@given(LOWER_WORDS)
+@hyp.given(LOWER_WORDS)
 def test_literal_sanitizer_accepts_matching_input(word: str) -> None:
     """Input matching the regular expression is returned unchanged."""
     assert LiteralSanitizer(LOWER_WORD).validate(word) == word
 
 
-@given(st.text())
+@hyp.given(hyp_strat.text())
 def test_literal_sanitizer_rejects_other_input(text: str) -> None:
     """Input not matching the regular expression raises a ValueError."""
     # note: '$' also matches right before a trailing newline
-    assume(re.fullmatch(r"[a-z]+\n?", text) is None)
+    hyp.assume(re.fullmatch(r"[a-z]+\n?", text) is None)
     with pytest.raises(ValueError):
         LiteralSanitizer(LOWER_WORD).validate(text)
 
 
-@given(st.integers(min_value=0))
+@hyp.given(hyp_strat.integers(min_value=0))
 def test_int_sanitizer_accepts_non_negative(number: int) -> None:
     """Non-negative integers match and are returned unchanged."""
     assert IntSanitizer(r"^[0-9]+$").validate(number) == number
 
 
-@given(st.integers(max_value=-1))
+@hyp.given(hyp_strat.integers(max_value=-1))
 def test_int_sanitizer_rejects_negative(number: int) -> None:
     """Negative integers do not match the pattern and raise a ValueError."""
     with pytest.raises(ValueError):
         IntSanitizer(r"^[0-9]+$").validate(number)
 
 
-@given(
-    words=st.lists(LOWER_WORDS, min_size=1),
-    padding=st.sampled_from(["", " ", "  ", "\t"]),
+@hyp.given(
+    words=hyp_strat.lists(LOWER_WORDS, min_size=1),
+    padding=hyp_strat.sampled_from(["", " ", "  ", "\t"]),
 )
 def test_comma_list_sanitizer_splits_and_strips(words: list[str], padding: str) -> None:
     """A comma-separated string is split into its stripped values."""
@@ -58,10 +58,10 @@ def test_comma_list_sanitizer_splits_and_strips(words: list[str], padding: str) 
     assert CommaListSanitizer(LOWER_WORD).validate(user_input) == words
 
 
-@given(
-    words=st.lists(LOWER_WORDS, min_size=1),
-    bad_value=st.from_regex(r"[0-9]+", fullmatch=True),
-    position=st.integers(min_value=0),
+@hyp.given(
+    words=hyp_strat.lists(LOWER_WORDS, min_size=1),
+    bad_value=hyp_strat.from_regex(r"[0-9]+", fullmatch=True),
+    position=hyp_strat.integers(min_value=0),
 )
 def test_comma_list_sanitizer_rejects_invalid_value(
     words: list[str], bad_value: str, position: int
@@ -87,9 +87,9 @@ def test_user_answer_negative(answer: str) -> None:
     assert not UserAnswer().is_positive(answer)
 
 
-@given(
-    answer=st.sampled_from(POSITIVE + NEGATIVE),
-    upper_mask=st.lists(st.booleans(), min_size=3, max_size=3),
+@hyp.given(
+    answer=hyp_strat.sampled_from(POSITIVE + NEGATIVE),
+    upper_mask=hyp_strat.lists(hyp_strat.booleans(), min_size=3, max_size=3),
 )
 def test_user_answer_validate_ignores_case(answer: str, upper_mask: list[bool]) -> None:
     """Validation accepts any capitalization and returns the lower-case answer."""
@@ -99,7 +99,7 @@ def test_user_answer_validate_ignores_case(answer: str, upper_mask: list[bool]) 
     assert UserAnswer().validate(mixed) == answer
 
 
-@given(st.text().filter(lambda s: not s.lower().startswith(("y", "n"))))
+@hyp.given(hyp_strat.text().filter(lambda s: not s.lower().startswith(("y", "n"))))
 def test_user_answer_rejects_other_input(text: str) -> None:
     """Input that does not start like a yes/no answer raises a ValueError."""
     with pytest.raises(ValueError):
