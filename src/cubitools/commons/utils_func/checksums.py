@@ -57,10 +57,11 @@ def add_checksum_to_file(
         )
         logger.error(err_msg)
         raise RuntimeError(err_msg)
-    use_path = file.abs_path if file.abs_path is not None else file.rel_path
-    use_path = str(use_path.resolve(strict=True))  # type: ignore
+    actual_path = file.abs_path if file.abs_path is not None else file.rel_path
+    assert actual_path is not None  # just to calm mypy, is given from above
+    process_path = str(actual_path.resolve(strict=True))
     try:
-        stdout, _ = sci.run([use_path])
+        stdout, _ = sci.run([process_path])
         checksum_value, _ = stdout.strip().split(maxsplit=1)
     except ValueError as verr:
         err_msg = f"Error computing checksum {checksum} for file {file.abs_path}"
@@ -85,7 +86,8 @@ def add_checksums_to_files(
         mp.Process(target=_checksum_worker, args=(sendq, recvq)) for _ in range(jobs)
     ]
     logger.debug(f"Initialized {jobs} worker processes")
-    [p.start() for p in workers]
+    for p in workers:
+        p.start()
 
     file_buffer: list[File] = []
     try:
@@ -100,28 +102,40 @@ def add_checksums_to_files(
         # buffering the file objects in another list.
         num_files = None
 
+    def buffer_file(fobj: File) -> None:
+        """Keep the file object to update it after the iterator is exhausted."""
+        file_buffer.append(fobj)
+        return None
+
+    def skip_buffer(fobj: File) -> None:
+        """Do nothing: 'files' is a list and can be iterated over again."""
+        return None
+
+    to_buffer: typ.Callable[[File], None]
     if num_files is None:
         logger.debug(
             "Adding files from iterator to processing queue w/ "
             f"{len(checksums)} checksum(s) requests for each."
         )
-        to_buffer = lambda fobj: file_buffer.append(fobj)
+        to_buffer = buffer_file
     else:
         logger.debug(
             f"Adding {num_files} files to processing queue w/ "
             f"{len(checksums)} checksum(s) requests for each."
         )
-        to_buffer = lambda fobj: None
+        to_buffer = skip_buffer
 
-    for num_files, file in enumerate(files, start=1):
+    _count_files = 0
+    for _count_files, file in enumerate(files, start=1):
         to_buffer(file)
         for checksum in checksums:
             sendq.put((file.abs_path, checksum))
 
-    if num_files is not None:
-        logger.debug(f"Added {num_files} files to processing queue")
+    num_files = _count_files
 
-    logger.debug(f"Adding sentinels to processing queue")
+    logger.debug(f"Added {num_files} files to processing queue")
+
+    logger.debug("Adding sentinels to processing queue")
     for _ in range(jobs):
         sendq.put(None)
 
@@ -154,7 +168,7 @@ def add_checksums_to_files(
         else:
             file_checksums[res[0]] = res[1]
         if active_workers < 1:
-            logger.debug(f"All workers done - breaking out of while loop")
+            logger.debug("All workers done - breaking out of while loop")
             break
 
     for p in workers:
@@ -180,9 +194,13 @@ def add_checksums_to_files(
         logger.error(err_msg)
         raise RuntimeError(err_msg)
 
+    update_files: typ.Iterable[File]
     if len(file_buffer) > 0:
+        # this means 'files' was just an iterator
+        # yielding File objects
         update_files = file_buffer
     else:
+        # 'files' is already a list of File objects
         update_files = files
 
     for file in update_files:

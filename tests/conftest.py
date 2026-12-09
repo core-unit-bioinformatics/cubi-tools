@@ -13,7 +13,9 @@ and aborts the test run if the environment still points somewhere else.
 import collections.abc as colabc
 import os
 import pathlib as pl
+import random
 import shutil
+import string
 import sys
 import tempfile
 
@@ -131,3 +133,25 @@ def default_config_file(config_dir: pl.Path) -> pl.Path:
     config_file = config_dir / CT_CONST.cfg_file_name
     shutil.copy(get_payload_config_path(), config_file)
     return config_file
+
+
+@pytest.fixture
+def text_files() -> colabc.Iterator[list[pl.Path]]:
+    """Write 10 text files with 10 random characters each.
+
+    The files are written to a fresh directory under TEST_ROOT.
+
+    Yields:
+        list[pl.Path]: paths to the text files; removed after the test
+    """
+    base_dir = TEST_ROOT / "text-files"
+    base_dir.mkdir(parents=True, exist_ok=True)
+    test_dir = pl.Path(tempfile.mkdtemp(dir=base_dir))
+    alphabet = string.ascii_letters + string.digits
+    file_paths = []
+    for num in range(10):
+        file_path = test_dir / f"file_{num}.txt"
+        file_path.write_text("".join(random.choices(alphabet, k=10)))
+        file_paths.append(file_path)
+    yield file_paths
+    shutil.rmtree(test_dir, ignore_errors=True)
