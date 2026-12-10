@@ -41,11 +41,22 @@ class SysCallInterface:
         return None
 
     def _set_exec_version(self) -> None:
+        assert self.exec is not None, "Executable must be set to determine its version"
         common_options = ["--version", "-v", "-ver", "version"]
 
         for version_option in common_options:
             try:
-                out, _ = self.run([version_option], force_exec=True)
+                # NB: this does not use self.run() on purpose: the version
+                # check does not depend on the working directory, which may
+                # not exist in dry-run mode (see set_wd), and self.run()
+                # would log every rejected version option as an error
+                out = sp.run(
+                    [self.exec, version_option],
+                    check=True,
+                    shell=False,
+                    capture_output=True,
+                    encoding=CT_CONST.default_text_encoding,
+                ).stdout
             except sp.CalledProcessError:
                 # assumption: it's the wrong version
                 # string for the executable - ignore
