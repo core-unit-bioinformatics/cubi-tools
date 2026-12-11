@@ -18,6 +18,7 @@ class GitRepository:
         repo_uri: pl.Path | str,
         git_preset: GitConfigPreset,
         dry_run: bool,
+        local_path: pl.Path | str | None = None,
         logger: CubiToolsLogger | MockLogger = MOCK_LOGGER,
     ) -> None:
         self.logger = logger
@@ -26,7 +27,10 @@ class GitRepository:
             # this is the 'clone' operation, which means
             # repo_uri is the remote URL
             server, _, namespaces, repo_name = self._parse_git_remote_url(repo_uri)
-            self.local_path = pl.Path.cwd().joinpath(repo_name)
+            if local_path is not None:
+                self.local_path = pl.Path(local_path).resolve().joinpath(repo_name)
+            else:
+                self.local_path = pl.Path.cwd().joinpath(repo_name)
             self.repo_name = repo_name
             # namespace = just exist on GitLab,
             # see _parse_git_remote_url
@@ -46,8 +50,11 @@ class GitRepository:
         if self.local_path.is_dir():
             wd = self.local_path
             self.is_git_repo = wd.joinpath(".git").is_dir()
-        else:
+        elif local_path is None:
             wd = pl.Path.cwd()
+            self.is_git_repo = False
+        else:
+            wd = pl.Path(local_path).resolve()
             self.is_git_repo = False
 
         self.git_exec = SysCallInterface(
