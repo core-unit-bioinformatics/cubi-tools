@@ -2,6 +2,7 @@ import dataclasses as dcl
 import typing as typ
 
 import cubitools.commons.utils_cls.sanitizers as sanitizers
+from cubitools.commons.enums import TemplateRepo
 
 
 @dcl.dataclass(frozen=True)
@@ -81,3 +82,11 @@ class GitConfigAccountUser:
         assert all([isinstance(remote, GitConfigRemote) for remote in remotes])
         self.remotes.extend(remotes)
         return
+
+
+@dcl.dataclass(frozen=True)
+class GitConfigTemplate:
+    template: TemplateRepo
+    remote: GitConfigRemote
+    remote_handle: GitConfigAccountUser | GitConfigAccountOrg
+    local_user: GitConfigAccountUser
