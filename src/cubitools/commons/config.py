@@ -14,6 +14,7 @@ from cubitools.commons.utils_cls.git_config import (
     GitConfigAccountUser,
     GitConfigPreset,
     GitConfigRemote,
+    GitConfigTemplate
 )
 
 if typ.TYPE_CHECKING:
@@ -43,7 +44,7 @@ class CubiToolsConfig:
             dict[str, GitConfigAccountUser | GitConfigAccountOrg] | None
         ) = None
         self.git_presets: dict[str, GitConfigPreset] | None = None
-        self.templates = None
+        self.templates: dict[str, GitConfigTemplate] | None = None
         return None
 
     def _load_config_file(self) -> tomlkit.TOMLDocument | dict[str, typ.Any]:
