@@ -70,3 +70,24 @@ class ChecksumLength:
 class GitAuth(enum.Enum):
     ssh = 0
     https = 1
+
+
+class TemplateRepo(enum.Enum):
+    metadata = 0
+    md = 0
+    snakemake = 1
+    smk = 1
+
+
+class GitRepoType(enum.Enum):
+    template = 0
+    template_metadata = 1
+    template_snakemake = 2
+    template_nextflow = 3
+    project = 10
+    workflow = 20
+    workflow_snakemake = 21
+    workflow_nextflow = 22
+    cubitools = 30
+    other = 99
+
