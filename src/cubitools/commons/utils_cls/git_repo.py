@@ -39,7 +39,7 @@ class GitRepository:
             }
             self.remote_source: str | None = repo_uri
         elif isinstance(repo_uri, pl.Path):
-            self.local_path = repo_uri
+            self.local_path = repo_uri.resolve()
             self.repo_name = self.local_path.name
             self.server_namespaces = None
             self.remote_source = None
@@ -151,12 +151,23 @@ class GitRepository:
         return remote_url
 
     def _set_user_config(self) -> None:
-        """_set_user_config _summary_"""
+        """Set the git user name and email from the
+        git preset in the local repository config.
+
+        Asserts that git config is actually executed in the
+        expected (git) repository path.
+        """
         self.logger.debug(f"Setting git user config: {self.local_path}")
-        self.git_exec.run(["config", "user.name", f'"{self.user_name}"'])
-        self.git_exec.run(["config", "user.email", f'"{self.user_email}"'])
         if not self.git_exec.dry_run:
+            assert self.git_exec.wd == self.local_path, (
+                f"{self.git_exec.wd} != {self.local_path}"
+            )
             assert self.local_path.joinpath(".git").is_dir()
+        # NB: the following call to git config does not need the values
+        # for name and email to be quoted ("...") because the call is
+        # not executed with shell=True in the SysCallInterface class.
+        self.git_exec.run(["config", "user.name", self.user_name])
+        self.git_exec.run(["config", "user.email", self.user_email])
         self.logger.debug("Setting git user config - done")
         return None
 
