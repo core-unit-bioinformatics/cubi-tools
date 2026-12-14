@@ -9,7 +9,7 @@ hence the local clones are set up with a git preset from the config.
 """
 
 from cubitools.commons.config import CUBITOOLS_CONFIG as CT_CONFIG
-from cubitools.commons.enums import TemplateData
+from cubitools.commons.enums import TemplateRepo
 from cubitools.commons.env import CUBITOOLS_ENVIRONMENT as CT_ENV
 from cubitools.commons.utils_cls.git_config import GitConfigPreset
 from cubitools.commons.utils_cls.git_repo import GitRepository
@@ -19,7 +19,7 @@ TEMPLATES_SUBDIR = "templates"
 
 
 def create_update_source(
-    template: TemplateData,
+    template: TemplateRepo,
     dry_run: bool = False,
     logger: CubiToolsLogger | MockLogger = MOCK_LOGGER,
 ) -> GitRepository:
@@ -41,7 +41,7 @@ def create_update_source(
         GitRepository: the local clone of the template repository
     """
     templates = CT_CONFIG.get_plain_config()["templates"]
-    if template == TemplateData.metadata:
+    if template == TemplateRepo.metadata:
         template_spec = templates["metadata"]
     else:
         workflows = {wf["name"]: wf for wf in templates["workflow"]}
