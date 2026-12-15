@@ -12,6 +12,34 @@ class GitConfigPreset:
     remote_handles: list["GitConfigAccountUser | GitConfigAccountOrg"]
     local_user: "GitConfigAccountUser"
 
+    def get_primary_remote(
+        self,
+    ) -> tuple["GitConfigRemote", "GitConfigAccountUser | GitConfigAccountOrg"]:
+        """Get the primary remote of the preset and the matching remote handle.
+
+        The primary remote is the only remote of the preset or, if several
+        remotes are configured, the only remote with priority 1.
+
+        Raises:
+            ValueError: if the preset has several remotes
+                but not exactly one with priority 1
+
+        Returns:
+            tuple: the primary remote and the matching remote handle
+        """
+        if len(self.remotes) == 1:
+            return self.remotes[0], self.remote_handles[0]
+        prio_idx = [
+            idx for idx, rmt in enumerate(self.remotes, start=0) if rmt.priority == 1
+        ]
+        if len(prio_idx) != 1:
+            err_msg = (
+                f"Git preset {self.name} has several remotes, but not exactly one "
+                "with priority 1, which is required to select the primary remote."
+            )
+            raise ValueError(err_msg)
+        return self.remotes[prio_idx[0]], self.remote_handles[prio_idx[0]]
+
     @classmethod
     def get_user_queries(
         cls,
@@ -57,6 +85,22 @@ class GitConfigRemote:
             )
             raise ValueError(err_msg)
 
+    def build_ssh_url(
+        self, handle: str, repo_name: str, namespaces: list[str] | None = None
+    ) -> str:
+        """Build the SSH URL of a repository on this remote.
+
+        Args:
+            handle: handle of the account (user or organization) owning the repo
+            repo_name: name of the repository
+            namespaces: GitLab groups between handle and repository name, if any
+
+        Returns:
+            str: the SSH URL, e.g., git@github.com:handle/repo_name.git
+        """
+        path = "/".join([handle, *(namespaces or []), repo_name])
+        return f"git@{self.server}:{path}.git"
+
 
 @dcl.dataclass(frozen=True)
 class GitConfigAccountOrg:
@@ -87,6 +131,11 @@ class GitConfigAccountUser:
 @dcl.dataclass(frozen=True)
 class GitConfigTemplate:
     template: TemplateRepo
-    remote: GitConfigRemote
-    remote_handle: GitConfigAccountUser | GitConfigAccountOrg
-    local_user: GitConfigAccountUser
+    repo_name: str
+    preset: GitConfigPreset
+
+    @property
+    def remote_url(self) -> str:
+        """SSH URL of the template repository on the primary remote of its preset."""
+        remote, remote_handle = self.preset.get_primary_remote()
+        return remote.build_ssh_url(remote_handle.handle, self.repo_name)

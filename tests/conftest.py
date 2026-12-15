@@ -121,6 +121,11 @@ def config_dir() -> colabc.Iterator[pl.Path]:
 def default_config_file(config_dir: pl.Path) -> pl.Path:
     """Write the default CUBI-Tools config file shipped with the package.
 
+    The default config contains the placeholder value "UNSET" for the
+    user-specific settings (e.g., git user handle, name and email), which
+    is rejected when building the git config. In the copy, all placeholders
+    are replaced by "TESTDUMMY".
+
     Args:
         config_dir: fresh directory under TEST_ROOT
 
@@ -131,7 +136,8 @@ def default_config_file(config_dir: pl.Path) -> pl.Path:
     from cubitools.commons.utils_func.payloads import get_payload_config_path
 
     config_file = config_dir / CT_CONST.cfg_file_name
-    shutil.copy(get_payload_config_path(), config_file)
+    default_config = get_payload_config_path().read_text()
+    config_file.write_text(default_config.replace('"UNSET"', '"TESTDUMMY"'))
     return config_file
 
 

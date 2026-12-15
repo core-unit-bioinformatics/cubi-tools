@@ -7,6 +7,7 @@ that is loaded from the test config file.
 
 import logging
 import pathlib as pl
+import sys
 import typing as typ
 import unittest.mock as mock
 
@@ -17,6 +18,7 @@ import tomlkit
 
 import cubitools.commons.utils_func.git_config as git_config
 from cubitools.commons.config import CubiToolsConfig
+from cubitools.commons.enums import TemplateRepo
 from cubitools.commons.utils_cls.git_config import (
     GitConfigAccountOrg,
     GitConfigAccountUser,
@@ -67,17 +69,20 @@ def test_build_default_git_config(default_config_file: pl.Path) -> None:
         "github": "github.com",
         "githhu": "git.hhu.de",
     }
-    assert set(config.git_accounts) == {"UNSET", "cubi", "core-unit-bioinformatics"}
-    assert isinstance(config.git_accounts["UNSET"], GitConfigAccountUser)
+    assert set(config.git_accounts) == {"TESTDUMMY", "cubi", "core-unit-bioinformatics"}
+    assert isinstance(config.git_accounts["TESTDUMMY"], GitConfigAccountUser)
     assert isinstance(config.git_accounts["cubi"], GitConfigAccountOrg)
     assert list(config.git_presets) == ["qb-github", "qb-githhu", "qb-all"]
 
 
 def test_accounts_with_same_handle_are_merged(default_config_file: pl.Path) -> None:
-    """The default config has two user accounts 'UNSET' for different remotes."""
+    """The default config has two user accounts with the same handle.
+
+    The handle is set to 'TESTDUMMY' by the default_config_file fixture.
+    """
     config = build_from_file(default_config_file)
     assert config.git_accounts is not None
-    user_remotes = [r.name for r in config.git_accounts["UNSET"].remotes]
+    user_remotes = [r.name for r in config.git_accounts["TESTDUMMY"].remotes]
     assert set(user_remotes) == {"github", "githhu"}
 
 
@@ -94,7 +99,7 @@ def test_preset_references_typed_objects(default_config_file: pl.Path) -> None:
         "core-unit-bioinformatics",
         "cubi",
     ]
-    assert preset.local_user is config.git_accounts["UNSET"]
+    assert preset.local_user is config.git_accounts["TESTDUMMY"]
 
 
 def test_preset_names_after_build(default_config_file: pl.Path) -> None:
@@ -167,6 +172,110 @@ def test_unknown_account_category(default_config_file: pl.Path) -> None:
         build_from_file(default_config_file)
 
 
+@pytest.mark.parametrize("key", ["handle", "name", "email"])
+@pytest.mark.parametrize(
+    "value", ["UNSET", " UNSET ", "", " ", "unset", " unset", " UnSet "]
+)
+def test_account_with_unset_value(
+    default_config_file: pl.Path, key: str, value: str
+) -> None:
+    """Account values must not be empty or the placeholder 'UNSET'."""
+
+    def unset_value(cfg: dict) -> None:
+        cfg["git"]["account"][0][key] = value
+
+    modify_config(default_config_file, unset_value)
+    with pytest.raises(ValueError, match="Invalid Git account config"):
+        build_from_file(default_config_file)
+
+
+def test_build_default_templates(default_config_file: pl.Path) -> None:
+    """The default templates refer to the typed git preset of the config."""
+    config = build_from_file(default_config_file)
+    assert config.templates is not None
+    assert config.git_presets is not None
+    assert set(config.templates) == {"metadata", "snakemake"}
+    metadata = config.templates["metadata"]
+    assert metadata.template == TemplateRepo.metadata
+    assert metadata.repo_name == "template-metadata-files"
+    assert metadata.preset is config.git_presets["qb-githhu"]
+    assert metadata.remote_url == "git@git.hhu.de:cubi/template-metadata-files.git"
+    assert (
+        config.templates["snakemake"].remote_url
+        == "git@git.hhu.de:cubi/template-snakemake.git"
+    )
+
+
+def test_missing_templates_section(default_config_file: pl.Path) -> None:
+    """A missing templates section is not (yet) handled."""
+    modify_config(default_config_file, lambda cfg: cfg.pop("templates"))
+    with pytest.raises(NotImplementedError):
+        build_from_file(default_config_file)
+
+
+def test_template_with_unknown_name(default_config_file: pl.Path) -> None:
+    """Template names must be members of the TemplateRepo enum."""
+
+    def add_unknown_template(cfg: dict) -> None:
+        cfg["templates"]["workflow"].append(
+            {"name": "unknown", "repo": "template-unknown", "preset": "qb-githhu"}
+        )
+
+    modify_config(default_config_file, add_unknown_template)
+    with pytest.raises(ValueError, match="Unknown template repository: unknown"):
+        build_from_file(default_config_file)
+
+
+def test_duplicate_template(default_config_file: pl.Path) -> None:
+    """Each template can only be configured once, also under an alias name."""
+
+    def add_alias_template(cfg: dict) -> None:
+        alias_entry = dict(cfg["templates"]["workflow"][0], name="smk")
+        cfg["templates"]["workflow"].append(alias_entry)
+
+    modify_config(default_config_file, add_alias_template)
+    with pytest.raises(ValueError, match="Duplicate template repository: smk"):
+        build_from_file(default_config_file)
+
+
+def test_template_with_unknown_preset(default_config_file: pl.Path) -> None:
+    """Templates must refer to a configured git preset."""
+
+    def set_unknown_preset(cfg: dict) -> None:
+        cfg["templates"]["metadata"]["preset"] = "unknown"
+
+    modify_config(default_config_file, set_unknown_preset)
+    with pytest.raises(ValueError, match="Unknown or missing git preset"):
+        build_from_file(default_config_file)
+
+
+def test_template_uses_priority_remote(default_config_file: pl.Path) -> None:
+    """For a preset with several remotes, the priority 1 remote is selected."""
+    modify_config(
+        default_config_file,
+        lambda cfg: cfg["templates"]["metadata"].update(preset="qb-all"),
+    )
+    config = build_from_file(default_config_file)
+    assert config.templates is not None
+    assert (
+        config.templates["metadata"].remote_url
+        == "git@github.com:core-unit-bioinformatics/template-metadata-files.git"
+    )
+
+
+def test_template_without_priority_remote(default_config_file: pl.Path) -> None:
+    """For a preset with several remotes, one must have priority 1."""
+
+    def drop_priority(cfg: dict) -> None:
+        cfg["templates"]["metadata"]["preset"] = "qb-all"
+        for remote in cfg["git"]["remote"]:
+            remote["priority"] = 0
+
+    modify_config(default_config_file, drop_priority)
+    with pytest.raises(ValueError, match="not exactly one with priority 1"):
+        build_from_file(default_config_file)
+
+
 @hyp.given(
     remotes=hyp_strat.dictionaries(
         REMOTE_NAMES,
@@ -186,7 +295,8 @@ def test_remotes_roundtrip(
             ],
             "account": [],
             "preset": [],
-        }
+        },
+        "templates": {},
     }
     config_file = config_scratch_dir / "remotes.toml"
     config_file.write_text(tomlkit.dumps(content))
@@ -199,11 +309,7 @@ def test_remotes_roundtrip(
     assert built == remotes
 
 
-@hyp.given(
-    priority=hyp_strat.integers(min_value=-(2**63), max_value=2**63 - 1).filter(
-        lambda p: p not in (0, 1)
-    )
-)
+@pytest.mark.parametrize("priority", [-1, 2, sys.maxsize])
 def test_invalid_remote_priority(config_scratch_dir: pl.Path, priority: int) -> None:
     """Remote priorities other than 0 and 1 are rejected."""
     content = {

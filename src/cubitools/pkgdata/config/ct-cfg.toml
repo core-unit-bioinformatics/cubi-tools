@@ -58,10 +58,8 @@ remotes = ["github"]
 [[templates.workflow]]
 name = "snakemake"
 repo = "template-snakemake"
-remote = "github"
-remote_user = "core-unit-bioinformatics"
+preset = "qb-githhu"
 
 [templates.metadata]
 repo = "template-metadata-files"
-remote = "github"
-remote_user = "core-unit-bioinformatics"
+preset = "qb-githhu"

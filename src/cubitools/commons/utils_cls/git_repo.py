@@ -133,21 +133,17 @@ class GitRepository:
         remote: GitConfigRemote,
         account: GitConfigAccountUser | GitConfigAccountOrg,
     ) -> str:
-        """_build_git_remote_url _summary_
+        """Build the SSH URL of this repository on a remote.
 
         Args:
-            remote (_type_): _description_
-            remote_handle (_type_): _description_
+            remote: the git remote (server)
+            account: the account (user or organization) owning the repo
+
+        Returns:
+            str: the SSH URL, including the GitLab groups known for the server
         """
-        srv = remote.server
-        hdl = account.handle
-        if self.server_namespaces is not None and srv in self.server_namespaces:
-            namespaces_parts = self.server_namespaces[srv]
-            namespaces = "/".join(namespaces_parts)
-            assert len(namespaces) > 0, f"{self.server_namespaces}"
-            remote_url = f"git@{srv}:{hdl}/{namespaces}/{self.repo_name}.git"
-        else:
-            remote_url = f"git@{srv}:{hdl}/{self.repo_name}.git"
+        namespaces = (self.server_namespaces or {}).get(remote.server)
+        remote_url = remote.build_ssh_url(account.handle, self.repo_name, namespaces)
         return remote_url
 
     def _set_user_config(self) -> None:
@@ -209,13 +205,28 @@ class GitRepository:
         return active_remotes, server_namespaces
 
     def _set_remotes(self) -> None:
-        """_set_remotes"""
+        """Set the remotes of the git preset for the repository.
+
+        Active remotes with a different URL or not part of the preset
+        are removed. If several remotes are set, a virtual 'all' remote
+        is added that fetches from the primary remote and pushes to all.
+
+        Raises:
+            ValueError: if the preset has several remotes
+                but not exactly one with priority 1
+        """
         self.logger.debug(f"Setting remotes for repo: {self.local_path}")
+
+        # determine the primary remote before any remote is changed
+        # so that an invalid preset leaves the repository untouched
+        try:
+            prio_remote, _ = self.git_preset.get_primary_remote()
+        except ValueError as verr:
+            self.logger.error(str(verr))
+            raise
 
         remotes = self.git_preset.remotes
         remote_accounts = self.git_preset.remote_handles
-        # pairs of high-priority remote and its remote URL
-        high_prio_remotes: list[tuple[GitConfigRemote, str]] = []
         set_remotes = dict()
 
         for remote, account in zip(remotes, remote_accounts, strict=True):
@@ -230,14 +241,6 @@ class GitRepository:
                             f"{self.repo_name}"
                         )
                         set_remotes[remote.name] = remote_url
-                        # fix: add to priority remote if applicable
-                        if remote.priority > 0:
-                            self.logger.debug(
-                                f"Remote '{remote.name}' is high priority for repo "
-                                f"{self.repo_name} - adding to list of candidates "
-                                "for 'all' remote"
-                            )
-                            high_prio_remotes.append((remote, remote_url))
                         continue
                     else:
                         self._remove_remote(remote.name)
@@ -247,8 +250,6 @@ class GitRepository:
 
             self.git_exec.run(["remote", "add", remote.name, remote_url])
             set_remotes[remote.name] = remote_url
-            if remote.priority > 0:
-                high_prio_remotes.append((remote, remote_url))
 
         if self.active_remotes is not None:
             for active_remote_name in self.active_remotes.keys():
@@ -256,21 +257,11 @@ class GitRepository:
                     self._remove_remote(active_remote_name)
 
         if len(set_remotes) > 1:
-            if len(high_prio_remotes) != 1:
-                n_remotes = len(set_remotes)
-                err_msg = (
-                    f"Set {n_remotes} remotes for repo {self.local_path}, triggering "
-                    "creation of virtual 'all' push target, but not exactly one "
-                    "high priority remote is configured for git preset "
-                    f"{self.git_preset.name}: {high_prio_remotes}"
-                )
-                self.logger.error(err_msg)
-                raise RuntimeError(err_msg)
             # set virtual all remote, targeting primary remote
             # note that a repeated call to git_repo.norm() will first
             # delete the 'all' remote and then re-create it (if applicable),
             # no need to check if it already exists
-            prio_remote, prio_remote_url = high_prio_remotes[0]
+            prio_remote_url = set_remotes[prio_remote.name]
             self._set_all_target(prio_remote, prio_remote_url, set_remotes)
         return None
 

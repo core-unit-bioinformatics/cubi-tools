@@ -14,7 +14,7 @@ from cubitools.commons.utils_cls.git_config import (
     GitConfigAccountUser,
     GitConfigPreset,
     GitConfigRemote,
-    GitConfigTemplate
+    GitConfigTemplate,
 )
 
 if typ.TYPE_CHECKING:
@@ -97,6 +97,7 @@ class CubiToolsConfig:
         git_accounts: dict[str, GitConfigAccountUser | GitConfigAccountOrg]
         | None = None,
         git_presets: dict[str, GitConfigPreset] | None = None,
+        git_templates: dict[str, GitConfigTemplate] | None = None,
     ) -> None:
         self.logger.debug("Setting git config")
         if git_remotes is not None:
@@ -108,6 +109,9 @@ class CubiToolsConfig:
         if git_presets is not None:
             self.logger.debug("Updating git presets")
             self.git_presets = git_presets
+        if git_templates is not None:
+            self.logger.debug("Updating git templates")
+            self.templates = git_templates
         return None
 
     def get_git_preset_names(self) -> list[str]:

@@ -10,11 +10,13 @@ the current config to a single config file.
 import typing as typ
 
 from cubitools.commons.config import CUBITOOLS_CONFIG as CT_CONFIG
+from cubitools.commons.enums import TemplateRepo
 from cubitools.commons.utils_cls.git_config import (
     GitConfigAccountOrg,
     GitConfigAccountUser,
     GitConfigPreset,
     GitConfigRemote,
+    GitConfigTemplate,
 )
 
 
@@ -29,24 +31,33 @@ def build_git_config() -> None:
     plain_config = CT_CONFIG.get_plain_config()
     try:
         git_remotes_spec = plain_config["git"]["remote"]
-        git_remotes = _build_git_remotes(git_remotes_spec)
     except KeyError as err:
         # TODO - query user
         raise NotImplementedError("user query missing") from err
+    git_remotes = _build_git_remotes(git_remotes_spec)
+
     try:
         git_accounts_spec = plain_config["git"]["account"]
-        git_accounts = _build_git_accounts(git_accounts_spec, git_remotes)
     except KeyError as err:
         # TODO - query user
         raise NotImplementedError("user query missing") from err
+    git_accounts = _build_git_accounts(git_accounts_spec, git_remotes)
+
     try:
         git_presets_spec = plain_config["git"]["preset"]
-        git_presets = _build_git_presets(git_presets_spec, git_remotes, git_accounts)
     except KeyError as err:
         # TODO - query user
         raise NotImplementedError("user query missing") from err
+    git_presets = _build_git_presets(git_presets_spec, git_remotes, git_accounts)
 
-    CT_CONFIG.set_git_config(git_remotes, git_accounts, git_presets)
+    try:
+        git_templates_spec = plain_config["templates"]
+    except KeyError as err:
+        # TODO - query user
+        raise NotImplementedError("user query missing") from err
+    git_templates = _build_git_templates(git_templates_spec, git_presets)
+
+    CT_CONFIG.set_git_config(git_remotes, git_accounts, git_presets, git_templates)
     return None
 
 
@@ -81,6 +92,14 @@ def _build_git_accounts(
                 raise NotImplementedError("user query missing") from err
             set_remotes.append(git_remote)
         acc_values: dict[str, typ.Any] = dict(account)
+        # check that all are 'SET' (not UNSET); skip 'remotes',
+        # which is a list, not a string
+        if not all(
+            v.strip().lower() not in ("", "unset")
+            for k, v in acc_values.items()
+            if k != "remotes"
+        ):
+            raise ValueError(f"Invalid Git account config (UNSET): {acc_values}")
         acc_values["remotes"] = set_remotes
         acc_struct: GitConfigAccountUser | GitConfigAccountOrg
         if account["category"] == "user":
@@ -149,3 +168,61 @@ def _build_git_presets(
         git_presets[preset_struct.name] = preset_struct
 
     return git_presets
+
+
+def _build_git_templates(
+    git_templates_spec: typ.Mapping[str, typ.Any],
+    git_presets: dict[str, GitConfigPreset],
+) -> dict[str, GitConfigTemplate]:
+    """Build the template repositories from the 'templates' config section.
+
+    A single table, e.g. [templates.metadata], is named after its key;
+    a list of tables, e.g. [[templates.workflow]], has a name per entry.
+    Each name must be a member of the TemplateRepo enum.
+
+    Args:
+        git_templates_spec: the 'templates' section of the config
+        git_presets: the typed git presets
+
+    Raises:
+        ValueError: for unknown or duplicate template names, for unknown
+            git presets, and for git presets without a primary remote
+            (see GitConfigPreset.get_primary_remote)
+
+    Returns:
+        dict[str, GitConfigTemplate]: the templates keyed by TemplateRepo name
+    """
+    named_specs: list[tuple[str, typ.Any]] = []
+    for key, value in git_templates_spec.items():
+        if isinstance(value, list):
+            named_specs.extend((entry["name"], entry) for entry in value)
+        else:
+            named_specs.append((key, value))
+
+    git_templates: dict[str, GitConfigTemplate] = dict()
+    for name, spec in named_specs:
+        try:
+            template = TemplateRepo[name]
+        except KeyError as err:
+            known = ", ".join(TemplateRepo.__members__)
+            raise ValueError(
+                f"Unknown template repository: {name} (known: {known})"
+            ) from err
+        if template.name in git_templates:
+            raise ValueError(f"Duplicate template repository: {name}")
+        preset_name = spec.get("preset")
+        if preset_name not in git_presets:
+            raise ValueError(
+                f"Unknown or missing git preset for template repository {name}: "
+                f"{preset_name}"
+            )
+        preset = git_presets[preset_name]
+        # fail early if the primary remote of the preset cannot be determined;
+        # the template's remote URL is derived from it on demand
+        _ = preset.get_primary_remote()
+        git_templates[template.name] = GitConfigTemplate(
+            template=template,
+            repo_name=str(spec["repo"]),
+            preset=preset,
+        )
+    return git_templates
