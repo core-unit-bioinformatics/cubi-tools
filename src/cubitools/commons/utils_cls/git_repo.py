@@ -177,6 +177,39 @@ class GitRepository:
         self.git_exec.run(["remote", "remove", remote_name])
         return None
 
+    def _rename_remote(self, old_name: str, new_name: str) -> None:
+        """Rename a remote of the repository.
+
+        Contrary to removing and re-adding a remote, renaming keeps
+        the upstream (tracking) configuration of the local branches.
+
+        Args:
+            old_name: current name of the remote
+            new_name: new name of the remote; must not exist yet
+        """
+        self.logger.debug(
+            f"Renaming remote '{old_name}' to '{new_name}' in repo {self.repo_name}"
+        )
+        self.git_exec.run(["remote", "rename", old_name, new_name])
+        return None
+
+    def _seturl_remote(self, remote_name: str, remote_url: str) -> None:
+        """Change the URL of a remote of the repository.
+
+        Contrary to removing and re-adding a remote, changing the URL
+        keeps the upstream (tracking) configuration of the local branches.
+
+        Args:
+            remote_name: name of the remote
+            remote_url: new URL of the remote
+        """
+        self.logger.debug(
+            f"Setting URL of remote '{remote_name}' to {remote_url} "
+            f"in repo {self.repo_name}"
+        )
+        self.git_exec.run(["remote", "set-url", remote_name, remote_url])
+        return None
+
     def _parse_remotes(self) -> tuple[dict[str, str], dict[str | None, list[str]]]:
         """_parse_remotes"""
         # this only reads, hence 'force_exec'
@@ -207,9 +240,16 @@ class GitRepository:
     def _set_remotes(self) -> None:
         """Set the remotes of the git preset for the repository.
 
-        Active remotes with a different URL or not part of the preset
+        To keep the upstream (tracking) configuration of the local branches,
+        remotes are not removed and re-added if avoidable:
+        an active remote of the same name but with a different URL gets
+        the URL of the preset, and an active remote that is not part of the
+        preset but has the URL of a preset remote (e.g., 'origin' after
+        cloning) is renamed. All other active remotes not part of the preset
         are removed. If several remotes are set, a virtual 'all' remote
         is added that fetches from the primary remote and pushes to all.
+        The primary remote is set as the default remote for checking out
+        remote branches (git config checkout.defaultRemote).
 
         Raises:
             ValueError: if the preset has several remotes
@@ -227,42 +267,58 @@ class GitRepository:
 
         remotes = self.git_preset.remotes
         remote_accounts = self.git_preset.remote_handles
+        preset_remote_names = {remote.name for remote in remotes}
+        # local copy, updated if remotes are renamed
+        active_remotes = dict(self.active_remotes or {})
         set_remotes = dict()
 
         for remote, account in zip(remotes, remote_accounts, strict=True):
             remote_url = self._build_git_remote_url(remote, account)
-            if self.active_remotes is not None:
-                try:
-                    # see if we can skip
-                    active_remote_url = self.active_remotes[remote.name]
-                    if active_remote_url == remote_url:
-                        self.logger.debug(
-                            f"Remote '{remote.name}' already set for repo: "
-                            f"{self.repo_name}"
-                        )
-                        set_remotes[remote.name] = remote_url
-                        continue
-                    else:
-                        self._remove_remote(remote.name)
-                except KeyError:
-                    # fine - will be removed at the end
-                    pass
-
-            self.git_exec.run(["remote", "add", remote.name, remote_url])
+            active_remote_url = active_remotes.get(remote.name)
+            if active_remote_url == remote_url:
+                self.logger.debug(
+                    f"Remote '{remote.name}' already set for repo: {self.repo_name}"
+                )
+            elif active_remote_url is not None:
+                self._seturl_remote(remote.name, remote_url)
+            else:
+                # 'all' is excluded: it fetches from the primary remote,
+                # but is (re-)created below if applicable
+                rename_candidates = [
+                    name
+                    for name, url in active_remotes.items()
+                    if url == remote_url
+                    and name not in preset_remote_names
+                    and name != "all"
+                ]
+                if rename_candidates:
+                    old_name = rename_candidates[0]
+                    self._rename_remote(old_name, remote.name)
+                    active_remotes[remote.name] = active_remotes.pop(old_name)
+                else:
+                    self.git_exec.run(["remote", "add", remote.name, remote_url])
             set_remotes[remote.name] = remote_url
 
-        if self.active_remotes is not None:
-            for active_remote_name in self.active_remotes.keys():
-                if active_remote_name not in set_remotes:
-                    self._remove_remote(active_remote_name)
+        # with several remotes, an active 'all' remote is updated in place
+        # (see _set_all_target) to keep the upstream configuration of branches
+        # that track 'all'; with a single remote, 'all' is removed
+        keep_all = len(set_remotes) > 1
+        for active_remote_name in active_remotes.keys():
+            if active_remote_name in set_remotes:
+                continue
+            if active_remote_name == "all" and keep_all:
+                continue
+            self._remove_remote(active_remote_name)
 
-        if len(set_remotes) > 1:
+        if keep_all:
             # set virtual all remote, targeting primary remote
-            # note that a repeated call to git_repo.norm() will first
-            # delete the 'all' remote and then re-create it (if applicable),
-            # no need to check if it already exists
             prio_remote_url = set_remotes[prio_remote.name]
             self._set_all_target(prio_remote, prio_remote_url, set_remotes)
+
+        # with several remotes, a remote branch can exist under the name of
+        # several remotes; this makes 'git checkout <branch>' create a local
+        # branch that tracks the primary remote
+        self.git_exec.run(["config", "checkout.defaultRemote", prio_remote.name])
         return None
 
     def _set_all_target(
@@ -271,23 +327,45 @@ class GitRepository:
         prio_remote_url: str,
         remote_urls: dict[str, str],
     ) -> None:
-        """_set_all_target _summary_
+        """Set the virtual 'all' remote: fetch from primary remote, push to all.
+
+        An existing 'all' remote is updated in place (and not removed and
+        re-added) to keep the upstream configuration of branches that
+        track 'all'. The URLs are always (re-)written, i.e., the result
+        is the same for repeated calls with the same remotes.
+        The 'all' remote is also set as default push remote
+        (git config remote.pushDefault), i.e., a plain 'git push'
+        pushes to all remotes, while 'git pull' pulls from the remote
+        that the branch tracks (usually the primary remote).
 
         Args:
-            remote (_type_): _description_
-            account (_type_): _description_
-            remote_url (_type_): _description_
+            prio_remote: the primary remote of the preset
+            prio_remote_url: the URL of the primary remote
+            remote_urls: the URLs of all remotes of the preset, by name
         """
         self.logger.debug(f"Setting 'all' target to primary remote: {prio_remote.name}")
-        self.git_exec.run(["remote", "add", "all", prio_remote_url])
+        if self.active_remotes is not None and "all" in self.active_remotes:
+            self._seturl_remote("all", prio_remote_url)
+        else:
+            self.git_exec.run(["remote", "add", "all", prio_remote_url])
 
-        for remote_name, remote_url in remote_urls.items():
+        # '--replace-all' replaces all existing push URLs by the first one,
+        # and simply adds it if no push URL is set; the remaining push URLs
+        # are then added one by one, which preserves the order of the preset
+        push_urls = list(remote_urls.items())
+        for idx, (remote_name, remote_url) in enumerate(push_urls):
             self.logger.debug(
                 f"Adding remote push target for 'all': {remote_name} / {remote_url}"
             )
-            self.git_exec.run(
-                ["remote", "set-url", "--add", "--push", "all", remote_url]
-            )
+            if idx == 0:
+                self.git_exec.run(
+                    ["config", "--replace-all", "remote.all.pushurl", remote_url]
+                )
+            else:
+                self.git_exec.run(
+                    ["remote", "set-url", "--add", "--push", "all", remote_url]
+                )
+        self.git_exec.run(["config", "remote.pushDefault", "all"])
 
         # this is safe to set here
         self.remote_source = prio_remote_url
@@ -359,7 +437,22 @@ class GitRepository:
         assert self.remote_source is not None, (
             "Remote source URL must be set to clone repository"
         )
-        self.git_exec.run(["clone", self.remote_source, str(self.local_path)])
+        try:
+            prio_remote, _ = self.git_preset.get_primary_remote()
+        except ValueError as verr:
+            self.logger.error(str(verr))
+            raise
+        # name the remote of the clone after the primary remote instead
+        # of 'origin'; the cloned branch then tracks the primary remote
+        self.git_exec.run(
+            [
+                "clone",
+                "--origin",
+                prio_remote.name,
+                self.remote_source,
+                str(self.local_path),
+            ]
+        )
         if not self.git_exec.dry_run:
             # we encapsulate all of this because
             # the necessary change in the 'wd' of
