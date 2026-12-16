@@ -19,6 +19,10 @@ class CubiToolsConstants:
     env_file_name: str = "ct-env.toml"
     cfg_file_name: str = "ct-cfg.toml"
     ct_subdir: str = "cubitools"
+    # following: some information is stored
+    # in the git config under this section
+    ct_git_cfg_section: str = "cubitools"
+    ct_git_cfg_preset: str = "gitpreset"
     # following: some important env keys
     # plus default values as recommended in
     # specifications.freedesktop.org/basedir/latest
